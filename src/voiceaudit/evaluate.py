@@ -105,7 +105,7 @@ def evaluate(
     )
 
 
-def format_report(result: EvalResult) -> str:
+def format_report(result: EvalResult, include_latency: bool = True) -> str:
     lines = [
         f"{'rule':<28} {'TP':>5} {'FP':>5} {'FN':>5} {'precision':>9} {'recall':>7} {'F1':>7}"
     ]
@@ -116,13 +116,13 @@ def format_report(result: EvalResult) -> str:
         )
     lines.append("")
     lines.append(f"calls: {result.n_calls}   exact-match: {result.exact_match:.1%}")
-    lines.append(
-        f"latency per call: p50 {result.percentile(50):.3f} ms, "
-        f"p99 {result.percentile(99):.3f} ms   "
-        f"throughput: {result.throughput:,.0f} calls/s (single thread)"
-    )
+    if include_latency:
+        lines.append(
+            f"latency per call: p50 {result.percentile(50):.3f} ms, "
+            f"p99 {result.percentile(99):.3f} ms   "
+            f"throughput: {result.throughput:,.0f} calls/s (single thread)"
+        )
     return "\n".join(lines)
-
 
 def to_json(result: EvalResult) -> dict:
     return {

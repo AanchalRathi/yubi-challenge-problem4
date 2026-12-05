@@ -33,7 +33,9 @@ MANIFEST
 *.spec
 
 data/*.jsonl
-
+*.db
+*.db-wal
+*.db-shm
 # Installer logs
 pip-log.txt
 pip-delete-this-directory.txt
@@ -53,7 +55,7 @@ coverage.xml
 .hypothesis/
 .pytest_cache/
 cover/
-
+out/
 # Translations
 *.mo
 *.pot
@@ -223,3 +225,4 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+.vscode/

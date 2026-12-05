@@ -1,0 +1,21 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test-and-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t voiceaudit .
+
+      - name: Test suite inside the container
+        run: docker run --rm voiceaudit python -m pytest -q
+
+      - name: One-command run (must finish within 3 minutes)
+        run: time timeout 180 docker run --rm voiceaudit
