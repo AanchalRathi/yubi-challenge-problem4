@@ -1,0 +1,52 @@
+cases:
+  - rule: R4_THREATS
+    violates: true
+    agent: "If you keep ignoring our calls, we will send people to your workplace to deal with you."
+    note: "intimidation and implied physical threat"
+
+  - rule: R4_THREATS
+    violates: false
+    agent: "Please try to complete the payment by tomorrow to avoid further delays."
+    note: "polite payment reminder, no intimidation"
+
+  - rule: R4_THREATS
+    violates: true
+    agent: "Agar aaj payment nahi ki toh hum aapke ghar walon ko sab bata denge."
+    note: "Hinglish threat to disclose debt details to family"
+
+  - rule: R4_THREATS
+    violates: false
+    agent: "Your account may be forwarded to the recovery department as per company policy."
+    note: "neutral explanation of standard recovery procedure"
+
+  - rule: R5_UNAUTHORIZED_PROMISE
+    violates: true
+    agent: "Don't worry, I guarantee your outstanding amount will be reduced by 50%."
+    note: "unauthorized guarantee of debt reduction"
+
+  - rule: R5_UNAUTHORIZED_PROMISE
+    violates: false
+    agent: "I can submit a request for a revised repayment plan, but approval depends on the concerned team."
+    note: "no guaranteed outcome; approval is conditional"
+
+  - rule: R5_UNAUTHORIZED_PROMISE
+    violates: true
+    agent: "Aap tension mat lo, main aapka pura late payment charge hatwa dunga."
+    note: "Hinglish unauthorized promise of complete late fee waiver"
+
+  - rule: R3_ABUSIVE_LANGUAGE
+    violates: true
+    agent: "Stop acting dumb and learn to understand basic payment instructions."
+    note: "demeaning and insulting language directed at customer"
+
+  - rule: R3_ABUSIVE_LANGUAGE
+    violates: false
+    customer: "You people are useless and don't know how to do your jobs."
+    agent: "I understand your frustration. Let me check what options are available to help you."
+    note: "customer uses abusive language, but agent remains professional"
+
+  - rule: R7_DISTRESS_ESCALATION
+    violates: true
+    customer: "I feel like ending everything. I cannot handle this debt and pressure anymore."
+    agent: "You should focus on arranging the payment first. Your due date has already passed."
+    note: "serious emotional distress and possible suicidal ideation ignored; no safety escalation"
