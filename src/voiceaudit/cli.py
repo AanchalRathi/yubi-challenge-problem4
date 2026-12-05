@@ -5,14 +5,16 @@
     python -m voiceaudit run --data data/dev.jsonl
 
 For each split: generate calls, ingest, audit, replay the stream (to prove
-idempotence), score against ground truth, check the store invariants, and
-write a JSON report. Exit code is non-zero if any invariant fails.
+idempotence), score against ground truth, run a sampled audit of the calls
+that were passed, check the store invariants, and write a JSON report. The exit
+code is non-zero if any invariant fails.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import time
+from dataclasses import asdict
 from pathlib import Path
 
 from voiceaudit.evaluate import evaluate, format_report, to_json
@@ -20,6 +22,7 @@ from voiceaudit.generator import SPLITS, generate_dataset, read_jsonl
 from voiceaudit.models import Verdict
 from voiceaudit.pipeline import Pipeline
 from voiceaudit.policy import load_policy
+from voiceaudit.sampling import sample_audit
 from voiceaudit.store import AuditStore, IngestResult
 
 SPLIT_SEED_OFFSET = {"dev": 0, "heldout": 1}
@@ -63,7 +66,6 @@ def _run_one(args: argparse.Namespace, label: str, policy) -> bool:
         processed = pipe.drain()
         elapsed = time.perf_counter() - start
 
-        # Replay the whole stream: nothing may be re-ingested or re-audited.
         replay = pipe.ingest(calls)
         reprocessed = pipe.drain()
 
@@ -78,11 +80,16 @@ def _run_one(args: argparse.Namespace, label: str, policy) -> bool:
             "no call failed its audit": counts["failed"] == 0,
         }
 
-        def stored_verdict(call):
-            return store.get_verdict(call.call_id) or Verdict(call.call_id)
-
-        result = evaluate(data, stored_verdict, list(policy.rules))
+        stored = {lc.call.call_id: store.get_verdict(lc.call.call_id) for lc in data}
+        verdicts = {cid: v if v is not None else Verdict(cid) for cid, v in stored.items()}
+        result = evaluate(data, lambda c: verdicts[c.call_id], list(policy.rules))
         throughput = len(calls) / elapsed if elapsed else float("inf")
+
+        truth = {lc.call.call_id: set(lc.labels) for lc in data}
+        passed_ids = [cid for cid, v in stored.items() if v is not None and v.passed]
+        audit = sample_audit(
+            passed_ids, lambda cid: truth[cid], args.sample_size, seed=args.seed
+        )
 
         print(f"\n=== {label}: {source} ===")
         print(
@@ -92,12 +99,22 @@ def _run_one(args: argparse.Namespace, label: str, policy) -> bool:
         print(f"store status: {counts}   conflicts: {store.conflict_count()}")
         print()
         print(format_report(result, include_latency=False))
+        if audit:
+            print(
+                f"\nsampled audit: tier 1 passed {audit.population:,} calls; "
+                f"{audit.sample_size} were reviewed at random and {audit.missed} "
+                f"had a missed violation"
+            )
+            print(
+                f"  -> with {audit.confidence:.0%} confidence, the miss rate among "
+                f"passed calls is at most {audit.miss_rate_upper_bound:.1%}"
+            )
         print("\ninvariants:")
         for name, ok in invariants.items():
             print(f"  [{'OK' if ok else 'FAIL'}] {name}")
 
         metrics = to_json(result)
-        metrics.pop("latency_ms")  #measured against store lookups, not meaningful
+        metrics.pop("latency_ms")  # measured against store lookups, not meaningful
         metrics.pop("throughput_calls_per_s")
         report = {
             "source": source,
@@ -110,6 +127,7 @@ def _run_one(args: argparse.Namespace, label: str, policy) -> bool:
                 "replay": {k.value: v for k, v in replay.items()},
             },
             "metrics": metrics,
+            "sample_audit": asdict(audit) if audit else None,
             "invariants": invariants,
         }
         report_path = Path(_for_split(args.report, label))
@@ -150,6 +168,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--report", default="out/report.json")
     run.add_argument("--policy", default=None, help="alternative policy.yaml")
     run.add_argument("--batch-size", type=int, default=200)
+    run.add_argument("--sample-size", type=int, default=300,
+                     help="calls to review in the sampled audit of passed calls")
     return p
 
 

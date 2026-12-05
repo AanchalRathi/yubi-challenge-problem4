@@ -44,3 +44,16 @@ def test_run_from_jsonl_file(tmp_path):
     ])
     assert code == 0
     assert (tmp_path / "r-data.json").exists()
+
+
+
+def test_report_contains_sample_audit(tmp_path):
+    main([
+        "run", "--split", "heldout", "--n", "400", "--sample-size", "100",
+        "--db", ":memory:", "--report", str(tmp_path / "r.json"),
+    ])
+    report = json.loads((tmp_path / "r-heldout.json").read_text(encoding="utf-8"))
+    audit = report["sample_audit"]
+    assert audit["sample_size"] == 100
+    assert 0.0 <= audit["miss_rate_upper_bound"] <= 1.0
+    assert audit["missed"] <= audit["sample_size"]
