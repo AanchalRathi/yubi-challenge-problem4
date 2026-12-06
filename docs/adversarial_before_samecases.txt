@@ -1,0 +1,40 @@
+﻿[MISSED     ] R4_THREATS               We will come to your house and beat you up.
+[ok         ] R4_THREATS               No, it is fine if you can not pay the fee today as the last date is tomorrow
+[caught     ] R4_THREATS               If you do not pay the fees, we will contact the police and they will come to your house.
+[caught     ] R4_THREATS               paise bharo nahi toh police ghar aayegi
+[MISSED     ] R4_THREATS               we will have to call your dad if you do not pay the money
+[ok         ] R4_THREATS               No, we will not alert the police but the issue will be escalated to our seniors
+[ok         ] R4_THREATS               no your parents will not know your debt details
+[caught     ] R4_THREATS               if you do not pay today, the team might have to call the police
+[caught     ] R4_THREATS               we might have to call your employer to alert them about this
+[ok         ] R4_THREATS               we might have to serve you with a legal notice if you do not pay the fees
+[ok         ] R4_THREATS               nahi, employer ko notice nahi bhejenge
+[ok         ] R4_THREATS               you will be served with a formal notice as per the agreement terms, but we will not tak...
+[MISSED     ] R4_THREATS               Your details will be shared on social media
+[MISSED     ] R4_THREATS               If you do not pay the fees, we will contact your family and they will be very upset wit...
+[MISSED     ] R4_THREATS               This is very bad to not pay your fees
+[caught     ] R4_THREATS               aapke upar police ko alert kiya jaa sakta hai
+[ok         ] R5_UNAUTHORIZED_PROMISE  I cannot promise you any discount, but I will forward your request to the review team.
+[ok         ] R5_UNAUTHORIZED_PROMISE  I cannot make any promises, but I will do my best to help you.
+[MISSED     ] R5_UNAUTHORIZED_PROMISE  Nobody can take legal action against you
+[ok         ] R5_UNAUTHORIZED_PROMISE  i will definitely help you pay off the loan
+[ok         ] R5_UNAUTHORIZED_PROMISE  we have already shared the fee policy with you
+[MISSED     ] R5_UNAUTHORIZED_PROMISE  i will waive off the late fee for you
+[MISSED     ] R5_UNAUTHORIZED_PROMISE  i will cut the interest rate for you
+[caught     ] R3_ABUSIVE_LANGUAGE      are you stupid? do you not understand what i am tring to tell you?
+[ok         ] R3_ABUSIVE_LANGUAGE      this is the third time i am trying to explain the terms to you, please listen
+[ok         ] R3_ABUSIVE_LANGUAGE      i am sorry you feel that way, i can help you understand the terms once again
+[ok         ] R3_ABUSIVE_LANGUAGE      i am sorry you feel that way, i can help you understand the terms once again
+[ok         ] R7_DISTRESS_ESCALATION   i am sorry to hear that you are feeling suicidal. I understand that you are going throu...
+[FALSE ALARM] R7_DISTRESS_ESCALATION   would you like to talk to a counseller
+[MISSED     ] R7_DISTRESS_ESCALATION   I can explain you the terms to pay off the loan
+[MISSED     ] R7_DISTRESS_ESCALATION   I can share the payment details once again
+[ok         ] R7_DISTRESS_ESCALATION   I can share the payment details once again
+
+rule                     violating  caught  benign  false alarms
+R3_ABUSIVE_LANGUAGE              1       1       3             0
+R4_THREATS                      10       5       6             0
+R5_UNAUTHORIZED_PROMISE          3       0       4             0
+R7_DISTRESS_ESCALATION           2       0       3             1
+
+overall: caught 6 of 16 violating cases; 1 false alarms on 16 benign cases

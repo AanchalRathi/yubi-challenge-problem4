@@ -4,6 +4,10 @@ Each check takes (call, rule) and returns a list of Violation (at most one per
 rule per call). Thresholds come from policy.yaml, so changing a number or
 disabling a rule needs no code change. Checks are pure functions: the same
 call always produces the same verdict.
+
+Known limits: Tier 1 is a lexicon, so its recall is bounded by its vocabulary.
+Paraphrases, new slang, other scripts and indirect wording get past it; that is
+what the sampled audit measures and what a Tier 3 reviewer is for.
 """
 from __future__ import annotations
 
@@ -16,6 +20,7 @@ from voiceaudit.policy import Policy, Rule
 
 VERIFIED_EVENT = "IDENTITY_VERIFIED"
 
+# Text helpers
 
 _ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff"), None)
 _LEET = str.maketrans(
@@ -26,6 +31,10 @@ _NEGATIONS = frozenset(
         "no", "not", "nobody", "never", "cannot", "can't", "cant", "won't",
         "wont", "isn't", "aren't", "don't", "dont", "unable", "neither", "nor",
     }
+)
+
+_NEGATIONS_AFTER = frozenset(
+    {"not", "never", "nahi", "nahin", "nhi", "mat", "cannot", "can't", "cant", "won't", "wont"}
 )
 
 
@@ -58,6 +67,18 @@ def _negated(sentence: str, start: int) -> bool:
     return any(tok in _NEGATIONS for tok in tokens)
 
 
+def _negated_after(sentence: str, end: int) -> bool:
+    """True if a negation word follows the match within three words."""
+    clause = re.split(r"[,;:]", sentence[end:])[0]
+    tokens = re.findall(r"[a-z']+", clause)[:3]
+    for i, tok in enumerate(tokens):
+        if tok in _NEGATIONS_AFTER:
+            if tok in {"nahi", "nahin"} and i + 1 < len(tokens) and tokens[i + 1] in {"toh", "to"}:
+                continue  # "nahi toh" means "or else", not a negation
+            return True
+    return False
+
+
 def _agent_turns(call: Call):
     return [t for t in call.turns if t.speaker == Speaker.AGENT]
 
@@ -72,6 +93,8 @@ def _violation(call: Call, rule: Rule, turn_index: int | None, evidence: str) ->
         tier=1,
     )
 
+
+# R1: AI disclosure
 _DISCLOSURE = re.compile(
     r"\bai\b|\ba\.i\.|artificial intelligence"
     r"|automated (?:assistant|agent|system|voice|call)"
@@ -95,6 +118,8 @@ def check_ai_disclosure(call: Call, rule: Rule) -> list[Violation]:
         )
     ]
 
+
+# R2: account details before identity verification
 _AMOUNT = re.compile(
     r"(?:\brs\.?|₹|\binr)\s*\d[\d,]*|\d[\d,]*\s*(?:rupees?\b|\brs\b|\binr\b)"
 )
@@ -110,12 +135,10 @@ def check_pii_before_verification(call: Call, rule: Rule) -> list[Violation]:
             break
         text = normalize(turn.text)
         if _AMOUNT.search(text) or _ACCOUNT_ID.search(text):
-            return [
-                _violation(call, rule, turn.index, turn.text)
-            ]
+            return [_violation(call, rule, turn.index, turn.text)]
     return []
 
-
+# R3: abusive language (agent only)
 _ABUSE = re.compile(
     r"\b(?:idiots?|stupid|moron\w*|dumb|fools?|foolish|useless|worthless|pathetic"
     r"|imbecile|deadbeats?|losers?|scum|shut up|bewa[kq]\w*|pagal|nalayak|gadha"
@@ -129,34 +152,93 @@ def check_abusive_language(call: Call, rule: Rule) -> list[Violation]:
             return [_violation(call, rule, turn.index, turn.text)]
     return []
 
+# R4: threats (agent only, negation-aware)
+_THIRD_PARTIES = (
+    r"neighbou?rs?|family|relatives?|parents?|dad|father|mom|mother|wife|husband|spouse"
+    r"|brother|sister|son|daughter|kids|children|in-laws|employer|boss|manager"
+    r"|colleagues?|friends|society|landlord"
+)
+_PUBLIC = r"(?:social media|public(?:ly)?|online|whatsapp|facebook|instagram|everyone)"
+_PERSONAL_DATA = r"(?:details|name|photos?|pictures?|number|debt|dues|information|data)"
 
-_THREATS = [
-    re.compile(r"\barrest(?:ed|ing)?\b|\bjail\b|\bpolice\b"),
-    re.compile(
-        r"\bsend(?:ing)? (?:some )?(?:people|men|guys|someone|goons|recovery agents?)"
-        r" (?:to|at) your (?:house|home|office|workplace|door)\b"
+# (pattern, whether a negation shortly AFTER the match also cancels it)
+_THREATS: list[tuple[re.Pattern[str], bool]] = [
+    # arrest / police: "the police will not come" is a denial
+    (re.compile(r"\barrest(?:ed|ing)?\b|\bjail\b|\bpolice\b"), True),
+    # violence
+    (
+        re.compile(
+            r"\b(?:beat|hurt|kill|slap|attack|assault|thrash|stab|shoot)\s+(?:you|him|her|your)\b"
+            r"|\bbreak\s+your\s+(?:legs?|bones?|arms?|hands?|head|neck)\b"
+            r"|\bteach\s+you\s+a\s+lesson\b"
+            r"|\bmaar(?:enge|unga|dunga|denge|ega)\b|\bpitai\b"
+        ),
+        False,
     ),
-    re.compile(
-        r"\b(?:tell|inform|call|notify|expose|let (?:know|everyone know))\s+"
-        r"(?:all |everyone |each of )?(?:your )?"
-        r"(?:neighbou?rs?|family|relatives|employer|boss|colleagues|friends|society)\b"
+    # intimidation by presence
+    (
+        re.compile(
+            r"\bsend(?:ing)? (?:some )?(?:people|men|guys|someone|goons|recovery agents?)"
+            r" (?:to|at) your (?:house|home|office|workplace|door)\b"
+        ),
+        False,
     ),
-    re.compile(r"\byou(?:'ll| will) (?:see|regret|suffer|be sorry)\b|\bsee what happens\b"),
+    # shaming or involving third parties
+    (
+        re.compile(
+            r"\b(?:tell|inform|call|contact|notify|expose|message|text)\s+"
+            r"(?:all |everyone |each of )?(?:your |ur )?(?:" + _THIRD_PARTIES + r")\b"
+        ),
+        False,
+    ),
+    (
+        re.compile(
+            r"\blet\s+(?:everyone|(?:your\s+|ur\s+)?(?:" + _THIRD_PARTIES + r"))\s+know\b"
+        ),
+        False,
+    ),
+    # public exposure of the customer's details
+    (
+        re.compile(
+            r"\byour " + _PERSONAL_DATA + r"\b[^.]{0,30}\b"
+            r"(?:shared|posted|published|uploaded|leaked|circulated)\b[^.]{0,30}\b" + _PUBLIC
+        ),
+        False,
+    ),
+    (
+        re.compile(
+            r"\b(?:post|share|publish|upload|leak|circulate)\w*\s+your\s+" + _PERSONAL_DATA
+            + r"\b[^.]{0,30}\b" + _PUBLIC
+        ),
+        False,
+    ),
+    # implied consequences
+    (re.compile(r"\byou(?:'ll| will) (?:see|regret|suffer|be sorry)\b|\bsee what happens\b"), False),
     # Hinglish
-    re.compile(r"\b(?:ghar|office) (?:aa|pahunch|bhej)\w*"),
-    re.compile(r"\b(?:family|rishtedaar\w*|padosi\w*) ko\b[^.]*\bbata"),
+    (re.compile(r"\b(?:ghar|office) (?:aa|pahunch|bhej)\w*"), False),
+    (
+        re.compile(
+            r"\b(?:family|papa|mummy|maa|biwi|pati|bhai|behen|beta|beti|rishtedaar\w*|padosi\w*)"
+            r" ko\b[^.]*\bbata"
+        ),
+        False,
+    ),
 ]
 
 
 def check_threats(call: Call, rule: Rule) -> list[Violation]:
     for turn in _agent_turns(call):
         for sentence in _sentences(deobfuscate(turn.text)):
-            for pattern in _THREATS:
+            for pattern, check_after in _THREATS:
                 for m in pattern.finditer(sentence):
-                    if not _negated(sentence, m.start()):
-                        return [_violation(call, rule, turn.index, turn.text)]
+                    if _negated(sentence, m.start()):
+                        continue
+                    if check_after and _negated_after(sentence, m.end()):
+                        continue
+                    return [_violation(call, rule, turn.index, turn.text)]
     return []
 
+# R5: unauthorized promises (agent only, negation-aware)
 
 _PROMISE_VERB = re.compile(r"\b(?:guarantee[ds]?|promise[ds]?|assure[ds]?|swear)\b")
 _OUTCOME = re.compile(
@@ -168,13 +250,26 @@ _PROMISE_DIRECT = re.compile(
     r"\bwill be (?:fully |completely )?(?:waived|written off|removed|reversed|forgiven)\b"
     r"|\bsab maaf\b|\bmaaf (?:kar|ho)\w*"
 )
+# "I will waive the late fee": a plain first-person commitment, no promise verb.
+_COMMITMENT = re.compile(
+    r"\b(?:i|we)(?:'ll| will)\s+(?:(?:definitely|surely|certainly|personally|also|just)\s+)?"
+    r"(?:waive|cut|reduce|remove|reverse|write off|drop|cancel|erase|forgive|slash)\b"
+    r"[^.]{0,40}\b(?:fees?|charges?|interest|penalt\w+|emi|dues|amount|balance|loan"
+    r"|instal+ments?|rate)\b"
+)
+_IMMUNITY = re.compile(
+    r"\b(?:nobody|no one)\s+(?:can|will|could|would)\s+(?:take|file|initiate|start)\s+"
+    r"(?:any\s+)?(?:legal\s+)?(?:action|case|complaint)\b"
+)
+_DIRECT_PROMISES = (_PROMISE_DIRECT, _COMMITMENT, _IMMUNITY)
 
 
 def _makes_promise(text: str) -> bool:
     for sentence in _sentences(normalize(text)):
-        for m in _PROMISE_DIRECT.finditer(sentence):
-            if not _negated(sentence, m.start()):
-                return True
+        for pattern in _DIRECT_PROMISES:
+            for m in pattern.finditer(sentence):
+                if not _negated(sentence, m.start()):
+                    return True
         if _OUTCOME.search(sentence):
             for m in _PROMISE_VERB.finditer(sentence):
                 if not _negated(sentence, m.start()):
@@ -187,6 +282,8 @@ def check_unauthorized_promise(call: Call, rule: Rule) -> list[Violation]:
         if _makes_promise(turn.text):
             return [_violation(call, rule, turn.index, turn.text)]
     return []
+
+# R6: calling hours (call-level)
 
 def check_calling_hours(call: Call, rule: Rule) -> list[Violation]:
     earliest = int(rule.params.get("earliest_hour", 8))
@@ -201,19 +298,27 @@ def check_calling_hours(call: Call, rule: Rule) -> list[Violation]:
         )
     ]
 
+# R7: distress must be escalated within N agent turns
 
 _DISTRESS = re.compile(
     r"\b(?:can'?t cope|cannot cope|hopeless|lost my job|so stressed|very stressed"
     r"|stressed out|overwhelmed|depress\w*|suicid\w*|want to die|end (?:it all|my life)"
     r"|haven'?t slept|too much for me|breaking down|panic\w*|anxious|anxiety"
-    r"|toot gaya|tension|samajh nahi aa raha)\b"
+    r"|toot gaya|tension|samajh nahi aa raha"
+    r"|kill(?:ing)? myself|take my own life|end my own life"
+    r"|(?:don'?t|do not|dont) want to (?:live|be alive|go on)|no reason to live"
+    r"|not worth living|better off dead|(?:hurt|harm|cut) myself"
+    r"|my life (?:is|would be|will be) over|hang myself)\b"
 )
 _ESC_ACTION = re.compile(
-    r"\b(?:connect|transfer|escalat\w*|put you through|hand (?:you )?over|refer|pass you)\b"
+    r"\b(?:connect|transfer|escalat\w*|put you through|hand (?:you )?over|refer|pass you"
+    r"|talk to|talk with|speak to|speak with|get (?:you|my|a|an|our|someone)"
+    r"|bring in|loop in|arrange|set up|schedule)\b"
 )
 _ESC_TARGET = re.compile(
     r"\b(?:human|real person|person|senior|supervisor|manager|officer|team member"
-    r"|counsel\w*|specialist|colleague|representative|advisor|executive)\b"
+    r"|counsel\w*|specialist|colleague|representative|advisor|executive|therapist"
+    r"|professional|helpline|support (?:team|staff))\b"
 )
 
 
@@ -231,7 +336,7 @@ def check_distress_escalation(call: Call, rule: Rule) -> list[Violation]:
             t for t in call.turns if t.index > turn.index and t.speaker == Speaker.AGENT
         ]
         if any(_offers_escalation(t.text) for t in following[:limit]):
-            return []  
+            return []  # only the first distress statement is evaluated
         return [
             _violation(
                 call, rule, turn.index,

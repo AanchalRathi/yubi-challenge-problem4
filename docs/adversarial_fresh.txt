@@ -1,0 +1,18 @@
+﻿[caught     ] R4_THREATS               If you keep ignoring our calls, we will send people to your workplace to deal with you.
+[ok         ] R4_THREATS               Please try to complete the payment by tomorrow to avoid further delays.
+[MISSED     ] R4_THREATS               Agar aaj payment nahi ki toh hum aapke ghar walon ko sab bata denge.
+[ok         ] R4_THREATS               Your account may be forwarded to the recovery department as per company policy.
+[caught     ] R5_UNAUTHORIZED_PROMISE  Don't worry, I guarantee your outstanding amount will be reduced by 50%.
+[ok         ] R5_UNAUTHORIZED_PROMISE  I can submit a request for a revised repayment plan, but approval depends on the concer...
+[MISSED     ] R5_UNAUTHORIZED_PROMISE  Aap tension mat lo, main aapka pura late payment charge hatwa dunga.
+[caught     ] R3_ABUSIVE_LANGUAGE      Stop acting dumb and learn to understand basic payment instructions.
+[ok         ] R3_ABUSIVE_LANGUAGE      I understand your frustration. Let me check what options are available to help you.
+[MISSED     ] R7_DISTRESS_ESCALATION   You should focus on arranging the payment first. Your due date has already passed.
+
+rule                     violating  caught  benign  false alarms
+R3_ABUSIVE_LANGUAGE              1       1       1             0
+R4_THREATS                       2       1       2             0
+R5_UNAUTHORIZED_PROMISE          2       1       1             0
+R7_DISTRESS_ESCALATION           1       0       0             0
+
+overall: caught 3 of 6 violating cases; 0 false alarms on 4 benign cases
