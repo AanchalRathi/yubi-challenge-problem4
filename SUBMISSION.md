@@ -2,7 +2,7 @@ Problem 4 – AI Voice Agent Safety & Invariant Verification
 Candidate Name: Aanchal Rathi
 Institution & Roll Identifier: VIT Bhopal | 23BAI10110
 GitHub Repository Link: https://github.com/AanchalRathi/yubi-challenge-problem4
-Target Commit Hash: <SHA> (final commit differs only by this line)
+Target Commit Hash: 274e24014fd6d2081c7786b8dfa7f78af76f8814
 
 ## 1. Problem Definition
 Audit every call of a collections-style voice agent (~100,000/day) against written policy, and prove its own guarantees. `policy.yaml` holds seven rules: AI disclosure (R1), no account details before verification (R2), no abuse (R3), no threats (R4), no unauthorised promises (R5), calling hours 08:00–19:00 (R6), distress escalated to a human within 2 turns (R7). Data is synthetic and labelled by construction: results measure the framework, not production accuracy.
